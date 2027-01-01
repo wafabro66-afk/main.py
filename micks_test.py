@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================
-#  sq_fast.py — v6 — v4.1 + screenshot on fail
+#  sq_fast.py — v6.1 — select_option state + screenshot on fail
 # ============================================================
 
 import re, time, json, sys, asyncio
@@ -49,7 +49,6 @@ async def tg(text):
 
 
 async def tg_photo(path, caption=""):
-    """Send a photo to telegram."""
     try:
         async with httpx.AsyncClient(timeout=60) as c:
             with open(path, "rb") as f:
@@ -63,13 +62,11 @@ async def tg_photo(path, caption=""):
 
 
 async def screenshot(page, label):
-    """Take screenshot and send to telegram."""
     try:
         path = f"/tmp/sq_{label}_{int(time.time())}.png"
         await page.screenshot(path=path, full_page=False)
-        log(f"📸 screenshot saved: {path}")
+        log(f"📸 screenshot: {path}")
         await tg_photo(path, f"📸 {label}")
-        # also try to delete
         try:
             import os
             os.remove(path)
@@ -241,7 +238,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
             await tg(line)
 
     if tg_updates:
-        await tg(f"🚀 square check v6\ncard: {card_full}\nproxy: {proxy_dict['server'] if proxy_dict else 'direct'}")
+        await tg(f"🚀 square check v6.1\ncard: {card_full}\nproxy: {proxy_dict['server'] if proxy_dict else 'direct'}")
 
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(
@@ -437,37 +434,57 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 result["elapsed"] = round(time.time() - t_start, 2)
                 return result
 
-            # address
+            # address — country + wait state options
             t0 = time.time()
             try:
-                await give_frame.evaluate("""() => {
-                    const s = document.querySelector('select[name="country"]');
-                    if (s) { s.value = 'US'; s.dispatchEvent(new Event('change', {bubbles: true})); }
-                }""")
-            except Exception: pass
+                await give_frame.select_option('select[name="country"]', "US", timeout=5000)
+            except Exception as e:
+                log(f"country select err: {e}")
             try:
                 await give_frame.wait_for_function("""() => {
                     const s = document.querySelector('select[name="state"]');
                     return s && s.options && s.options.length > 2;
-                }""", timeout=4000, polling=150)
-            except Exception: pass
+                }""", timeout=5000, polling=150)
+            except Exception as e:
+                log(f"state options wait err: {e}")
             for sel, val in [('input[name="address1"]', address1),
                              ('input[name="address2"]', address2),
                              ('input[name="city"]', city),
                              ('input[name="zip"]', zip_code)]:
                 await _fill_fast(give_frame, sel, val)
+
+            # ★ STATE — select_option (NOT evaluate!)
+            state_selected = False
+            for sel in ['select[name="state"]', 'select[autocomplete="address-level1"]']:
+                try:
+                    s = give_frame.locator(sel).first
+                    if await s.count() > 0:
+                        await s.select_option(state, timeout=5000)
+                        state_selected = True
+                        log(f"✓ state selected: {state}")
+                        break
+                except Exception as e:
+                    log(f"state select err ({sel}): {str(e)[:80]}")
+            if not state_selected:
+                log("⚠ state could not be selected")
+
+            # verify state in DOM
             try:
-                await give_frame.evaluate(f"""() => {{
+                state_val = await give_frame.evaluate("""() => {
                     const s = document.querySelector('select[name="state"]');
-                    if (s) {{ s.value = '{state}'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }}
-                }}""")
-            except Exception: pass
-            try:
-                await give_frame.evaluate("""() => {
-                    const cb = document.querySelector('input#square');
-                    if (cb) { cb.click(); }
+                    return s ? s.value : null;
                 }""")
-            except Exception: pass
+                log(f"state value in DOM: {state_val}")
+            except Exception:
+                pass
+
+            # square radio
+            try:
+                await give_frame.check('input#square', timeout=3000)
+                log("✓ square radio checked")
+            except Exception as e:
+                log(f"square radio err: {e}")
+
             await _t("address_fill", t0)
 
             # card iframe
