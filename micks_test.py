@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================
-#  sq_fast.py — v3.1 — _click_with_wait fix
+#  sq_fast.py — v3.2 — _click_with_wait with full selectors + 8s
 # ============================================================
 
 import re, time, json, sys, asyncio
@@ -133,8 +133,7 @@ async def _fill_fast(frame, selector, value):
         return False
 
 
-async def _click_with_wait(frame, selectors, timeout_s=5.0, poll_s=0.2):
-    """Poll for any selector to be present; click with force."""
+async def _click_with_wait(frame, selectors, timeout_s=8.0, poll_s=0.25):
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         for sel in selectors:
@@ -298,7 +297,9 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
             # one_time
             t0 = time.time()
             for sel in ['button:has-text("One Time")', 'label:has-text("One Time")',
-                        'div[role="radio"]:has-text("One Time")', 'span:has-text("One Time")']:
+                        'div[role="radio"]:has-text("One Time")', 'span:has-text("One Time")',
+                        'li:has-text("One Time")', '[data-value="one-time"]',
+                        'input[value="one-time"]']:
                 try:
                     loc = give_frame.locator(sel).first
                     if await loc.count() > 0:
@@ -314,13 +315,14 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                     break
             await _t("amount", t0)
 
-            # donate — with wait (FIX for 0.05s fail)
+            # donate — with wait + full selectors + 8s
             t0 = time.time()
             donate_clicked = await _click_with_wait(
                 give_frame,
                 ['button[type="submit"]:has-text("Donate now")',
-                 'button:has-text("Donate now")'],
-                timeout_s=5.0,
+                 'button:has-text("Donate now")',
+                 'button[type="submit"]'],
+                timeout_s=8.0,
             )
             await _t("donate_click", t0, extra=f"(ok={donate_clicked})")
             if not donate_clicked:
@@ -349,13 +351,14 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 await _fill_fast(give_frame, sel, val)
             await _t("name_fill", t0)
 
-            # continue
+            # continue — with wait + full selectors + 8s
             t0 = time.time()
             cont_clicked = await _click_with_wait(
                 give_frame,
                 ['button[type="submit"]:has-text("Continue")',
-                 'button:has-text("Continue")'],
-                timeout_s=5.0,
+                 'button:has-text("Continue")',
+                 'button[type="submit"]'],
+                timeout_s=8.0,
             )
             await _t("continue_click", t0, extra=f"(ok={cont_clicked})")
             if not cont_clicked:
@@ -473,13 +476,14 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                     await tg(f"❌ nonce fail — bailing ({result['elapsed']}s)")
                 return result
 
-            # submit
+            # submit — with wait + full selectors + 8s
             t0 = time.time()
             submitted = await _click_with_wait(
                 give_frame,
                 ['button[type="submit"]:has-text("Donate now")',
-                 'button:has-text("Donate now")', 'button[type="submit"]'],
-                timeout_s=5.0,
+                 'button:has-text("Donate now")',
+                 'button[type="submit"]'],
+                timeout_s=8.0,
             )
             await _t("submit", t0, extra=f"(ok={submitted})")
             if not submitted:
