@@ -586,7 +586,7 @@ async def check_with_rotation(card_full, tg_updates=True):
 
 
 async def main():
-    card = sys.argv[1] if len(sys.argv) > 1 else "4111111111111111|12|2027|123"
+    card = sys.argv[1] if len(sys.argv) > 1 else "5144010841785079|07|2029|345"
     res = await check_with_rotation(card, tg_updates=True)
     print(f"\n[RESULT] {res['status']} | {res['message']} | {res['elapsed']}s", flush=True)
     print("[TIMINGS]:", flush=True)
