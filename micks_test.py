@@ -481,7 +481,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL, tg_up
 
 
 async def main():
-    card = sys.argv[1] if len(sys.argv) > 1 else "4111111111111111|12|2027|123"
+    card = sys.argv[1] if len(sys.argv) > 1 else "5449280103025025|09|2029|376"
     res = await check_square_fast(card, debug=True, tg_updates=True)
     print(f"\n[RESULT] {res['status']} | {res['message']} | {res['elapsed']}s", flush=True)
     print("[TIMINGS]:", flush=True)
