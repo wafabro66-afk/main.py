@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir \
        playwright==1.52.0 \
        httpx==0.28.1 \
+       faker==30.0.0 \
     && playwright install chromium
 
 COPY micks_test.py .
