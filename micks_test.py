@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================
-#  sq_fast.py — v3 — fast proxies rotation + bail on nonce fail
+#  sq_fast.py — v3.1 — _click_with_wait fix
 # ============================================================
 
 import re, time, json, sys, asyncio
@@ -133,14 +133,23 @@ async def _fill_fast(frame, selector, value):
         return False
 
 
-async def _click_fast(locator, timeout=3000):
-    try:
-        if await locator.count() == 0:
-            return False
-        await locator.click(timeout=timeout, force=True)
-        return True
-    except Exception:
-        return False
+async def _click_with_wait(frame, selectors, timeout_s=5.0, poll_s=0.2):
+    """Poll for any selector to be present; click with force."""
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        for sel in selectors:
+            try:
+                loc = frame.locator(sel).first
+                if await loc.count() > 0:
+                    try:
+                        await loc.click(timeout=2000, force=True)
+                        return True
+                    except Exception:
+                        pass
+            except Exception:
+                continue
+        await asyncio.sleep(poll_s)
+    return False
 
 
 STEP2_COND = """() => {
@@ -258,7 +267,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
             page.on("response", on_response)
             await ctx.route("**/*givewp-route=donate*", intercept_donate)
 
-            # goto — treat proxy errors as ProxyFail
+            # goto
             t0 = time.time()
             try:
                 await page.goto(target_url, wait_until="domcontentloaded", timeout=45_000)
@@ -270,7 +279,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 raise
             await _t("goto", t0)
 
-            # iframe — retry once then ProxyFail
+            # iframe
             t0 = time.time()
             give_frame = await _wait_frame(page, "givewp-route=donation-form-view", 10)
             if not give_frame:
@@ -284,7 +293,6 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 give_frame = await _wait_frame(page, "givewp-route=donation-form-view", 12)
             await _t("iframe", t0, extra=f"(found={bool(give_frame)})")
             if not give_frame:
-                # proxy issue — retry with different proxy
                 raise ProxyFail("iframe not found after reload")
 
             # one_time
@@ -294,7 +302,7 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                 try:
                     loc = give_frame.locator(sel).first
                     if await loc.count() > 0:
-                        await _click_fast(loc, 2000)
+                        await loc.click(timeout=2000, force=True)
                         break
                 except Exception: continue
             await _t("one_time", t0)
@@ -306,23 +314,21 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
                     break
             await _t("amount", t0)
 
-            # donate
+            # donate — with wait (FIX for 0.05s fail)
             t0 = time.time()
-            donate_clicked = False
-            for sel in ['button[type="submit"]:has-text("Donate now")',
-                        'button:has-text("Donate now")']:
-                try:
-                    btn = give_frame.locator(sel).first
-                    if await btn.count() > 0 and await _click_fast(btn, 3000):
-                        donate_clicked = True
-                        break
-                except Exception: continue
+            donate_clicked = await _click_with_wait(
+                give_frame,
+                ['button[type="submit"]:has-text("Donate now")',
+                 'button:has-text("Donate now")'],
+                timeout_s=5.0,
+            )
             await _t("donate_click", t0, extra=f"(ok={donate_clicked})")
             if not donate_clicked:
                 result["message"] = "donate click failed"
                 result["elapsed"] = round(time.time() - t_start, 2)
                 return result
 
+            # step2
             t0 = time.time()
             step2_ok = False
             try:
@@ -345,21 +351,19 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
 
             # continue
             t0 = time.time()
-            cont_clicked = False
-            for sel in ['button[type="submit"]:has-text("Continue")',
-                        'button:has-text("Continue")']:
-                try:
-                    btn = give_frame.locator(sel).first
-                    if await btn.count() > 0 and await _click_fast(btn, 3000):
-                        cont_clicked = True
-                        break
-                except Exception: continue
+            cont_clicked = await _click_with_wait(
+                give_frame,
+                ['button[type="submit"]:has-text("Continue")',
+                 'button:has-text("Continue")'],
+                timeout_s=5.0,
+            )
             await _t("continue_click", t0, extra=f"(ok={cont_clicked})")
             if not cont_clicked:
                 result["message"] = "continue click failed"
                 result["elapsed"] = round(time.time() - t_start, 2)
                 return result
 
+            # step3
             t0 = time.time()
             step3_ok = False
             try:
@@ -471,15 +475,12 @@ async def check_square_fast(card_full, debug=False, target_url=SQUARE_URL,
 
             # submit
             t0 = time.time()
-            submitted = False
-            for sel in ['button[type="submit"]:has-text("Donate now")',
-                        'button:has-text("Donate now")', 'button[type="submit"]']:
-                try:
-                    btn = give_frame.locator(sel).first
-                    if await btn.count() > 0 and await _click_fast(btn, 3000):
-                        submitted = True
-                        break
-                except Exception: continue
+            submitted = await _click_with_wait(
+                give_frame,
+                ['button[type="submit"]:has-text("Donate now")',
+                 'button:has-text("Donate now")', 'button[type="submit"]'],
+                timeout_s=5.0,
+            )
             await _t("submit", t0, extra=f"(ok={submitted})")
             if not submitted:
                 result["message"] = "submit failed"
