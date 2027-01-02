@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # ============================================================
 #  main.py — GiveWP Square v7.4 + Braintree 3DS (aiogram 3)
-#  v8 — Square v7.4 + Braintree single-only + colored buttons
-#       + custom emoji (raw Bot API for style/icon_custom_emoji_id)
+#  v8 Final — Square v7.4 + Braintree single-only + colored buttons
+#             + custom emoji + reply_to compat patch
 # ============================================================
 
 import os
@@ -114,6 +114,12 @@ RETRY_ON_PROXY_FAIL = 3
 bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
 dp = Dispatcher()
 
+# ── aiogram 3 compat: bot.reply_to(message, ...) ──
+async def _bot_reply_to(self, message, text, **kwargs):
+    return await message.reply(text, **kwargs)
+
+Bot.reply_to = _bot_reply_to
+
 # ══════════════════════════════════════════════════════════════
 #  Custom emoji IDs
 # ══════════════════════════════════════════════════════════════
@@ -198,7 +204,6 @@ def get_scr_limit(user_id):
 
 # ==================== Raw Bot API keyboard (supports style + icon) ====================
 def _kb_raw(rows):
-    """Build raw inline_keyboard JSON with style + icon_custom_emoji_id."""
     keyboard = []
     for row in rows:
         r = []
@@ -209,7 +214,6 @@ def _kb_raw(rows):
 
 
 async def _api_call(method, payload):
-    """Direct Bot API call — needed because aiogram 3 rejects style/icon_custom_emoji_id."""
     url = f"https://api.telegram.org/bot{TOKEN}/{method}"
     try:
         async with httpx.AsyncClient(timeout=30) as c:
@@ -1727,7 +1731,7 @@ async def sq_check(message: Message):
     if not args:
         await reply_raw(message, premium_emoji("💡 Usage: <code>/sq [card]</code>")); return
     card = " ".join(args)
-    msg = await bot.reply_to(message, premium_emoji("🧪 Checking Square 1$...\n⏱ up to 3 minutes"))
+    msg = await bot.reply_to(message, premium_emoji("🧪 Checking Square 1$..."))
     t0 = time.time()
     result = await check_with_rotation(card)
     taken = round(time.time() - t0, 2)
