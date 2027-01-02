@@ -18,6 +18,7 @@ import httpx
 from datetime import datetime
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
 from aiogram.types import (
     Message, CallbackQuery, BufferedInputFile,
     InlineKeyboardMarkup, InlineKeyboardButton,
@@ -110,8 +111,7 @@ _sq_proxy_cycle = 0
 _sq_dead_proxies = set()
 RETRY_ON_PROXY_FAIL = 3
 
-bot = Bot(token=TOKEN, parse_mode="HTML")
-dp = Dispatcher()
+bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
 
 # ══════════════════════════════════════════════════════════════
 #  Custom emoji IDs
