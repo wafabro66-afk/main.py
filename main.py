@@ -111,8 +111,8 @@ _sq_proxy_cycle = 0
 _sq_dead_proxies = set()
 RETRY_ON_PROXY_FAIL = 3
 
-bot = Bot(token=TOKEN, 
-default=DefaultBotProperties(parse_mode="HTML"))
+bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
+dp = Dispatcher()
 
 # ══════════════════════════════════════════════════════════════
 #  Custom emoji IDs
